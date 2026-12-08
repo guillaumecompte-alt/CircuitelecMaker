@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schémas électriques</title>
+<meta name="claude:search" content="Éditeur de schémas électriques pour le collège, sur une feuille à grands carreaux type Seyès. On place des symboles (générateur, lampe, interrupteur ouvert ou fermé), on les fait pivoter, on trace les fils sur le quadrillage puis on exporte le schéma en image PNG pour Word. Ressemble à un cahier d'écolier numérique.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calme, scolaire, précis — un outil de prof.
+   IDEA: une page de cahier Seyès posée sur le bureau, avec une trousse d'outils à côté.
+   PICTURE: la feuille elle-même, grande, avec le circuit en cours.
+   COLOUR and TYPE: papier blanc, encre gris graphite des symboles, accent bleu stylo-plume; Lexend.
+   LAYOUT: barre d'outils en haut, trousse de symboles à gauche, feuille à droite; empilé sur téléphone. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0f3,#15171b);--panel:light-dark(#fff,#1f2228);--ink:light-dark(#1d2129,#e8eaef);--mut:light-dark(#68707d,#9aa2b0);--line:light-dark(#d8dce3,#343943);--acc:light-dark(#1f4fa0,#7ea6ff);--accbg:light-dark(#e6edf9,#22304d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Lexend,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px max(2vw,12px);background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:19px;font-weight:600;margin:0 auto 0 0;letter-spacing:-.01em}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);cursor:pointer;font-size:14px}
+.btn:hover{border-color:var(--acc)}
+.btn:focus-visible,.sym:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn[aria-pressed=true]{background:var(--accbg);border-color:var(--acc);color:var(--acc);font-weight:500}
+.btn.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}
+.btn:disabled{opacity:.4;cursor:default}
+.btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sep{width:1px;background:var(--line);margin:4px 2px}
+</style>
+<header>
+  <h1>Schémas électriques</h1>
+  <div class="tools" role="toolbar" aria-label="Outils">
+    <button class="btn" id="tSel" aria-pressed="true" title="Sélection (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-3 6z"/></svg>Sélection</button>
+    <button class="btn" id="tWire" aria-pressed="false" title="Tracer un fil (F)"><svg viewBox="0 0 24 24"><path d="M3 18h7V6h11"/></svg>Fil</button>
+    <span class="sep"></span>
+    <button class="btn" id="bRot" title="Pivoter de 90° (R)"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-3-6.2M20 3v5h-5"/></svg>Pivoter</button>
+    <button class="btn" id="bDel" title="Supprimer (Suppr)"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Supprimer</button>
+    <button class="btn" id="bUndo" title="Annuler (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="btn" id="bRedo" title="Rétablir (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+    <button class="btn" id="bClear" title="Effacer tout">Effacer tout</button>
+    <span class="sep"></span>
+    <button class="btn main" id="bExport" title="Exporter en image PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Exporter PNG</button>
+  </div>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;padding:16px max(2vw,12px)}
+.side{display:flex;flex-direction:column;gap:14px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.box h2{font-size:13px;font-weight:500;color:var(--mut);margin:0 0 8px}
+.pal{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sym{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px 6px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#1d2129;cursor:pointer;font-size:12px;line-height:1.2;text-align:center;min-height:44px}
+.sym:hover,.sym[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--accbg)}
+.sym svg{width:100%;height:42px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);margin-top:8px}
+.field input,.field select{font-size:16px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px}
+.check input{width:18px;height:18px;accent-color:var(--acc)}
+.hint{font-size:12.5px;color:var(--mut);margin:0}
+.hint b{color:var(--ink);font-weight:500}
+.sheet{background:#fff;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 30px -12px rgba(0,0,0,.25);overflow:auto;align-self:start}
+#svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.status{font-size:13px;color:var(--mut);margin:8px 2px 0;min-height:20px}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{order:2}.pal{grid-template-columns:repeat(4,1fr)}}
+</style>
+<div class="app">
+  <aside class="side">
+    <section class="box">
+      <h2>Symboles</h2>
+      <div class="pal" id="pal"></div>
+      <p class="hint" style="margin-top:8px">Clique sur un symbole, puis sur la feuille pour le poser.</p>
+    </section>
+    <section class="box" id="props" hidden>
+      <h2>Symbole sélectionné</h2>
+      <label class="field">Étiquette (ex. L1, K, G)
+        <input id="lab" maxlength="8" autocomplete="off">
+      </label>
+    </section>
+    <section class="box">
+      <h2>Feuille et export</h2>
+      <label class="field">Taille de la feuille
+        <select id="size"><option value="16x10">Petite · 16 × 10</option><option value="24x15" selected>Moyenne · 24 × 15</option><option value="32x20">Grande · 32 × 20</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="xGrid" checked>Quadrillage dans l'image</label>
+      <label class="check"><input type="checkbox" id="xLab" checked>Étiquettes dans l'image</label>
+    </section>
+    <section class="box">
+      <h2>Raccourcis</h2>
+      <p class="hint"><b>F</b> fil · <b>V</b> sélection · <b>R</b> pivoter · <b>Suppr</b> effacer · <b>Échap</b> terminer un fil · <b>Ctrl+Z</b> annuler</p>
+    </section>
+  </aside>
+  <main>
+    <div class="sheet"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <p class="status" id="status"></p>
+  </main>
+</div>
+
+<style>
+dialog{border:0;border-radius:14px;padding:0;max-width:min(92vw,760px);background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(20,24,32,.45)}
+.dlg{padding:18px 20px 20px}
+.dlg h2{font-size:18px;margin:0 0 4px;font-weight:600}
+.prev{margin:12px 0;border:1px solid var(--line);border-radius:8px;background:#fff;max-height:55vh;overflow:auto;text-align:center}
+.prev img{max-width:100%;height:auto;display:inline-block}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+</style>
+<dialog id="dlg">
+  <div class="dlg">
+    <h2>Exporter le schéma</h2>
+    <p class="hint" id="dinfo"></p>
+    <div class="prev"><img id="pimg" alt="Aperçu du schéma exporté"></div>
+    <p class="hint">Dans Word : <b>Copier l'image</b> puis Ctrl+V. Sinon, clic droit sur l'aperçu → « Copier l'image » ou « Enregistrer l'image sous ».</p>
+    <div class="row" style="margin-top:12px">
+      <span class="status" id="dmsg" style="margin:0 auto 0 0;align-self:center"></span>
+      <button class="btn" id="dClose">Fermer</button>
+      <button class="btn" id="dCopy">Copier l'image</button>
+      <button class="btn main" id="dSave" hidden>Télécharger (.png)</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+{
+const S = 40;                       // 1 carreau = 40 unités à l'écran
+const INK = '#4a4a4a', SW = 0.115, DOT = 0.13;
+const GRID_MAJ = '#9a9a9a', GRID_MIN = '#bfe1ea';
+
+/* ===== Bibliothèque de symboles =====
+   Coordonnées en carreaux, axe horizontal de x=-2 à x=+2 (bornes aux extrémités).
+   l = segment, c = cercle, d = point ; glyphes toujours droits (G, +, −). */
+const SYMBOLS = {
+  gen:  {name:'Générateur', shapes:[['l',-2,0,-1,0],['l',1,0,2,0],['c',0,0,1]],
+         glyphs:[['G',0,0],['-',-1.45,-0.6],['+',1.5,-0.6]]},
+  lamp: {name:'Lampe', shapes:[['l',-2,0,-1,0],['l',1,0,2,0],['c',0,0,1],['l',-.707,-.707,.707,.707],['l',-.707,.707,.707,-.707]]},
+  swo:  {name:'Interrupteur ouvert', shapes:[['l',-2,0,-1,0],['d',-1,0],['l',-1,0,.9,-1.05],['d',1,0],['l',1,0,2,0]]},
+  swc:  {name:'Interrupteur fermé', shapes:[['l',-2,0,-1,0],['d',-1,0],['l',-1,0,1.15,-.2],['d',1,0],['l',1,0,2,0]]},
+};
+const BOX = {x0:-2, x1:2, y0:-1.3, y1:1.3};
+
+/* ===== État ===== */
+let W = 24, H = 15;
+let st = {comps:[], wires:[]};
+let mode = 'select', placing = null, sel = null, drag = null, cur = null, hover = null, ghost = null;
+let past = [], future = [], uid = 1;
+const $ = id => document.getElementById(id);
+const svg = $('svg');
+
+const rot = (x, y, r) => { switch (r) { case 90: return [-y, x]; case 180: return [-x, -y]; case 270: return [y, -x]; default: return [x, y]; } };
+const snap = v => Math.round(v);
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function commit() { past.push(JSON.stringify(st)); if (past.length > 200) past.shift(); future = []; save(); }
+function save() { try { localStorage.setItem('seyes-circuits-v1', JSON.stringify({st, W, H})); } catch (e) {} }
+
+/* ===== Dessin ===== */
+function symMarkup(c, opt = {}) {
+  const def = SYMBOLS[c.type], k = opt.k || S, r = c.rot || 0, ox = c.x * k, oy = c.y * k;
+  const P = (x, y) => { const [a, b] = rot(x, y, r); return [ox + a * k, oy + b * k]; };
+  let s = '';
+  for (const sh of def.shapes) {
+    if (sh[0] === 'l') { const [a, b] = P(sh[1], sh[2]), [e, f] = P(sh[3], sh[4]);
+      s += `<line x1="${a}" y1="${b}" x2="${e}" y2="${f}"/>`; }
+    else if (sh[0] === 'c') { const [a, b] = P(sh[1], sh[2]); s += `<circle cx="${a}" cy="${b}" r="${sh[3] * k}" fill="none"/>`; }
+    else if (sh[0] === 'd') { const [a, b] = P(sh[1], sh[2]); s += `<circle cx="${a}" cy="${b}" r="${DOT * k}" fill="${INK}" stroke="none"/>`; }
+  }
+  for (const g of def.glyphs || []) {
+    const [a, b] = P(g[1], g[2]), h = .24 * k;
+    if (g[0] === 'G') s += `<text x="${a}" y="${b + .36 * k}" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${1.02 * k}" fill="${INK}" stroke="none">G</text>`;
+    else { s += `<line x1="${a - h}" y1="${b}" x2="${a + h}" y2="${b}"/>`; if (g[0] === '+') s += `<line x1="${a}" y1="${b - h}" x2="${a}" y2="${b + h}"/>`; }
+  }
+  if (c.label && opt.labels !== false) {
+    const vert = r === 90 || r === 270;
+    const [a, b] = vert ? [ox + 1.55 * k, oy + .25 * k] : [ox, oy - 1.45 * k];
+    s += `<text x="${a}" y="${b}" text-anchor="${vert ? 'start' : 'middle'}" font-family="Arial,Helvetica,sans-serif" font-size="${.68 * k}" fill="${INK}" stroke="none">${esc(c.label)}</text>`;
+  }
+  return s;
+}
+
+function junctions() {
+  const cnt = new Map(), add = (x, y, n) => { const key = x + ',' + y; cnt.set(key, (cnt.get(key) || 0) + n); };
+  const segs = [];
+  for (const w of st.wires) for (let i = 1; i < w.pts.length; i++) segs.push([w.pts[i - 1], w.pts[i]]);
+  for (const w of st.wires) for (const p of [w.pts[0], w.pts[w.pts.length - 1]]) {
+    add(p[0], p[1], 1);
+    for (const [a, b] of segs) {
+      const onH = a[1] === b[1] && p[1] === a[1] && p[0] > Math.min(a[0], b[0]) && p[0] < Math.max(a[0], b[0]);
+      const onV = a[0] === b[0] && p[0] === a[0] && p[1] > Math.min(a[1], b[1]) && p[1] < Math.max(a[1], b[1]);
+      if (onH || onV) add(p[0], p[1], 2);
+    }
+  }
+  for (const c of st.comps) for (const t of [-2, 2]) { const [a, b] = rot(t, 0, c.rot || 0); add(c.x + a, c.y + b, 1); }
+  return [...cnt].filter(([, n]) => n >= 3).map(([k]) => k.split(',').map(Number));
+}
+
+function gridMarkup(x0, y0, w, h, k) {
+  let s = `<rect x="${x0 * k}" y="${y0 * k}" width="${w * k}" height="${h * k}" fill="#fff"/>`;
+  for (let j = 0; j < h; j++) for (let m = 1; m < 4; m++) { const y = (y0 + j + m / 4) * k; s += `<line x1="${x0 * k}" y1="${y}" x2="${(x0 + w) * k}" y2="${y}" stroke="${GRID_MIN}" stroke-width="${.022 * k}"/>`; }
+  for (let i = 0; i <= w; i++) s += `<line x1="${(x0 + i) * k}" y1="${y0 * k}" x2="${(x0 + i) * k}" y2="${(y0 + h) * k}" stroke="${GRID_MAJ}" stroke-width="${.03 * k}"/>`;
+  for (let j = 0; j <= h; j++) s += `<line x1="${x0 * k}" y1="${(y0 + j) * k}" x2="${(x0 + w) * k}" y2="${(y0 + j) * k}" stroke="${GRID_MAJ}" stroke-width="${.03 * k}"/>`;
+  return s;
+}
+
+function circuitMarkup(k, labels = true) {
+  const g = `stroke="${INK}" stroke-width="${SW * k}" stroke-linecap="square" stroke-linejoin="miter" fill="none"`;
+  let s = `<g ${g}>`;
+  for (const w of st.wires) s += `<polyline points="${w.pts.map(p => p[0] * k + ',' + p[1] * k).join(' ')}"/>`;
+  s += `</g><g stroke="${INK}" stroke-width="${SW * k}" stroke-linecap="butt" fill="none">`;
+  for (const c of st.comps) s += symMarkup(c, {k, labels});
+  s += '</g>';
+  for (const [x, y] of junctions()) s += `<circle cx="${x * k}" cy="${y * k}" r="${DOT * 1.15 * k}" fill="${INK}"/>`;
+  return s;
+}
+
+function render() {
+  svg.setAttribute('viewBox', `0 0 ${W * S} ${H * S}`);
+  let s = gridMarkup(0, 0, W, H, S) + circuitMarkup(S);
+  // zones cliquables
+  for (const w of st.wires) s += `<polyline data-w="${w.id}" points="${w.pts.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="transparent" stroke-width="16" style="cursor:pointer"/>`;
+  for (const c of st.comps) s += `<rect data-c="${c.id}" ${boxAttrs(c)} fill="transparent" style="cursor:move"/>`;
+  // sélection
+  if (sel && sel.c) { const c = st.comps.find(o => o.id === sel.c); if (c) s += `<rect ${boxAttrs(c, .25)} fill="none" stroke="#1f4fa0" stroke-width="2" stroke-dasharray="6 4" rx="6" pointer-events="none"/>`; }
+  if (sel && sel.w) { const w = st.wires.find(o => o.id === sel.w); if (w) s += `<polyline points="${w.pts.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="#1f4fa0" stroke-opacity=".35" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`; }
+  // fil en cours
+  if (cur) { const pts = hover ? [...cur, hover] : cur;
+    s += `<polyline points="${pts.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="#1f4fa0" stroke-width="${SW * S}" stroke-linecap="square" opacity=".75" pointer-events="none"/>`; }
+  if (mode === 'wire' && hover) s += `<circle cx="${hover[0] * S}" cy="${hover[1] * S}" r="5" fill="#1f4fa0" pointer-events="none"/>`;
+  if (ghost) s += `<g opacity=".55" stroke="${INK}" stroke-width="${SW * S}" fill="none" pointer-events="none">${symMarkup(ghost)}</g>`;
+  svg.innerHTML = s;
+  $('bUndo').disabled = !past.length; $('bRedo').disabled = !future.length;
+  $('bRot').disabled = !(sel && sel.c) && !ghost; $('bDel').disabled = !sel;
+  const c = sel && sel.c && st.comps.find(o => o.id === sel.c);
+  $('props').hidden = !c; if (c && document.activeElement !== $('lab')) $('lab').value = c.label || '';
+}
+function boxAttrs(c, pad = 0) {
+  const vert = c.rot === 90 || c.rot === 270;
+  const hw = (vert ? 1.3 : 2) + pad, hh = (vert ? 2 : 1.3) + pad;
+  return `x="${(c.x - hw) * S}" y="${(c.y - hh) * S}" width="${2 * hw * S}" height="${2 * hh * S}"`;
+}
+
+/* ===== Palette ===== */
+$('pal').innerHTML = Object.entries(SYMBOLS).map(([id, d]) =>
+  `<button class="sym" data-s="${id}" aria-pressed="false"><svg viewBox="-110 -60 220 105"><g stroke="${INK}" stroke-width="${SW * 48}" fill="none">${symMarkup({type: id, x: 0, y: 0, rot: 0}, {k: 48})}</g></svg>${d.name}</button>`).join('');
+$('pal').addEventListener('click', e => {
+  const b = e.target.closest('.sym'); if (!b) return;
+  setMode('select'); placing = b.dataset.s; ghost = {type: placing, x: Math.round(W / 2), y: Math.round(H / 2), rot: 0};
+  for (const o of document.querySelectorAll('.sym')) o.setAttribute('aria-pressed', o === b);
+  msg('Clique sur la feuille pour poser le symbole · R pour le pivoter · Échap pour annuler'); render();
+});
+
+/* ===== Outils ===== */
+function setMode(m) {
+  if (cur) finishWire();
+  mode = m; placing = null; ghost = null; hover = null;
+  for (const o of document.querySelectorAll('.sym')) o.setAttribute('aria-pressed', 'false');
+  $('tSel').setAttribute('aria-pressed', m === 'select'); $('tWire').setAttribute('aria-pressed', m === 'wire');
+  svg.style.cursor = m === 'wire' ? 'crosshair' : 'default';
+  msg(m === 'wire' ? 'Clique sur les nœuds du quadrillage pour tracer le fil · double-clic ou Échap pour terminer' : '');
+  render();
+}
+const msg = t => { $('status').textContent = t; };
+$('tSel').onclick = () => setMode('select');
+$('tWire').onclick = () => setMode('wire');
+$('bRot').onclick = rotateSel; $('bDel').onclick = delSel;
+$('bUndo').onclick = undo; $('bRedo').onclick = redo;
+$('bClear').onclick = () => { if (!st.comps.length && !st.wires.length) return; commit(); st = {comps: [], wires: []}; sel = null; save(); render(); msg('Feuille effacée · Ctrl+Z pour revenir en arrière'); };
+$('lab').addEventListener('input', () => { const c = sel && sel.c && st.comps.find(o => o.id === sel.c); if (!c) return; c.label = $('lab').value.trim(); save(); render(); });
+$('lab').addEventListener('focus', () => commit());
+$('size').onchange = () => { const [a, b] = $('size').value.split('x').map(Number); W = a; H = b; save(); render(); };
+
+function rotateSel() {
+  if (ghost) { ghost.rot = (ghost.rot + 90) % 360; render(); return; }
+  const c = sel && sel.c && st.comps.find(o => o.id === sel.c); if (!c) return;
+  commit(); c.rot = ((c.rot || 0) + 90) % 360; save(); render();
+}
+function delSel() {
+  if (!sel) return; commit();
+  if (sel.c) st.comps = st.comps.filter(o => o.id !== sel.c);
+  if (sel.w) st.wires = st.wires.filter(o => o.id !== sel.w);
+  sel = null; save(); render();
+}
+function undo() { if (!past.length) return; future.push(JSON.stringify(st)); st = JSON.parse(past.pop()); sel = null; save(); render(); }
+function redo() { if (!future.length) return; past.push(JSON.stringify(st)); st = JSON.parse(future.pop()); sel = null; save(); render(); }
+function finishWire() {
+  if (cur && cur.length >= 2) { commit(); const pts = cur.filter((p, i) => i === 0 || p[0] !== cur[i - 1][0] || p[1] !== cur[i - 1][1]); if (pts.length >= 2) st.wires.push({id: uid++, pts}); save(); }
+  cur = null; render();
+}
+
+/* ===== Souris / doigt ===== */
+function pt(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x / S, q.y / S]; }
+const clampN = (x, y) => [Math.max(0, Math.min(W, x)), Math.max(0, Math.min(H, y))];
+function ortho(p) { if (!cur) return p; const l = cur[cur.length - 1]; return Math.abs(p[0] - l[0]) >= Math.abs(p[1] - l[1]) ? [p[0], l[1]] : [l[0], p[1]]; }
+
+svg.addEventListener('pointerdown', e => {
+  const [fx, fy] = pt(e), node = clampN(snap(fx), snap(fy));
+  if (ghost) { commit(); const c = {...ghost, id: uid++, x: node[0], y: node[1], label: ''}; st.comps.push(c); sel = {c: c.id};
+    if (!e.shiftKey) setMode('select'); save(); render(); return; }
+  if (mode === 'wire') {
+    const p = ortho(node);
+    if (cur && p[0] === cur[cur.length - 1][0] && p[1] === cur[cur.length - 1][1]) { finishWire(); return; }
+    if (!cur) cur = [p]; else cur.push(p);
+    render(); return;
+  }
+  const t = e.target;
+  if (t.dataset.c) { const c = st.comps.find(o => o.id === +t.dataset.c); sel = {c: c.id};
+    drag = {c, dx: c.x - fx, dy: c.y - fy, moved: false, before: JSON.stringify(st)}; svg.setPointerCapture(e.pointerId); }
+  else if (t.dataset.w) sel = {w: +t.dataset.w};
+  else sel = null;
+  render();
+});
+svg.addEventListener('pointermove', e => {
+  const [fx, fy] = pt(e);
+  if (ghost) { const n = clampN(snap(fx), snap(fy)); if (n[0] !== ghost.x || n[1] !== ghost.y) { ghost.x = n[0]; ghost.y = n[1]; render(); } return; }
+  if (mode === 'wire') { const n = ortho(clampN(snap(fx), snap(fy))); if (!hover || n[0] !== hover[0] || n[1] !== hover[1]) { hover = n; render(); } return; }
+  if (drag) { const nx = snap(fx + drag.dx), ny = snap(fy + drag.dy);
+    if (nx !== drag.c.x || ny !== drag.c.y) { drag.c.x = nx; drag.c.y = ny; drag.moved = true; render(); } }
+});
+svg.addEventListener('pointerup', () => {
+  if (drag && drag.moved) { past.push(drag.before); future = []; save(); }
+  drag = null;
+});
+svg.addEventListener('dblclick', () => { if (mode === 'wire') finishWire(); });
+svg.addEventListener('pointerleave', () => { if (mode === 'wire') { hover = null; render(); } });
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,select') || $('dlg').open) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
+  else if (k === 'r') rotateSel();
+  else if (k === 'f') setMode('wire');
+  else if (k === 'v') setMode('select');
+  else if (k === 'delete' || k === 'backspace') { e.preventDefault(); delSel(); }
+  else if (k === 'escape') { if (cur) finishWire(); else setMode('select'); }
+});
+
+/* ===== Export PNG (300 ppp : un carreau = 8 mm, comme sur le cahier) ===== */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xffffffff; for (const b of u8) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+async function withDpi(blob, dpi) {
+  const src = new Uint8Array(await blob.arrayBuffer()), ppm = Math.round(dpi / 0.0254);
+  const ch = new Uint8Array(21), dv = new DataView(ch.buffer);
+  dv.setUint32(0, 9); ch.set([112, 72, 89, 115], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); ch[16] = 1;
+  dv.setUint32(17, crc32(ch.subarray(4, 17)));
+  const out = new Uint8Array(src.length + 21); out.set(src.subarray(0, 33)); out.set(ch, 33); out.set(src.subarray(33), 54);
+  return new Blob([out], {type: 'image/png'});
+}
+function extent() {
+  if (!st.comps.length && !st.wires.length) return null;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const inc = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (const w of st.wires) for (const p of w.pts) inc(...p);
+  for (const c of st.comps) { const v = c.rot === 90 || c.rot === 270; inc(c.x - (v ? 1.3 : 2), c.y - (v ? 2 : 1.3)); inc(c.x + (v ? 1.3 : 2), c.y + (v ? 2 : 1.3));
+    if (c.label && $('xLab').checked) { if (v) inc(c.x + 1.55 + .45 * c.label.length, c.y); else inc(c.x, c.y - 2.1); } }
+  return [Math.floor(x0) - 1, Math.floor(y0) - 1, Math.ceil(x1) + 1, Math.ceil(y1) + 1];
+}
+let lastBlob = null, downloads = null;
+async function buildPng() {
+  const ex = extent(); if (!ex) return null;
+  const [x0, y0, x1, y1] = ex, w = x1 - x0, h = y1 - y0, DPI = 300, k = 8 / 25.4 * DPI; // px par carreau
+  const grid = $('xGrid').checked ? gridMarkup(x0, y0, w, h, k) : `<rect x="${x0 * k}" y="${y0 * k}" width="${w * k}" height="${h * k}" fill="#fff"/>`;
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * k)}" height="${Math.round(h * k)}" viewBox="${x0 * k} ${y0 * k} ${w * k} ${h * k}">${grid}${circuitMarkup(k, $('xLab').checked)}</svg>`;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+  await img.decode();
+  const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  cv.getContext('2d').drawImage(img, 0, 0);
+  const raw = await new Promise(r => cv.toBlob(r, 'image/png'));
+  return {blob: await withDpi(raw, DPI), w, h};
+}
+$('bExport').onclick = async () => {
+  if (cur) finishWire();
+  const r = await buildPng();
+  if (!r) { msg('La feuille est vide : pose au moins un symbole ou un fil.'); return; }
+  lastBlob = r.blob; $('pimg').src = URL.createObjectURL(r.blob);
+  $('dinfo').textContent = `${r.w} × ${r.h} carreaux · ${(r.w * .8).toFixed(1).replace('.', ',')} × ${(r.h * .8).toFixed(1).replace('.', ',')} cm à l'impression (carreaux de 8 mm)`;
+  $('dmsg').textContent = ''; $('dSave').hidden = inClaude && !downloads; $('dlg').showModal();
+};
+$('dClose').onclick = () => $('dlg').close();
+$('dCopy').onclick = async () => {
+  try { await navigator.clipboard.write([new ClipboardItem({'image/png': lastBlob})]); $('dmsg').textContent = 'Image copiée : colle-la dans Word (Ctrl+V).'; }
+  catch (e) { $('dmsg').textContent = 'Copie refusée ici : clic droit sur l\'aperçu → « Copier l\'image ».'; }
+};
+$('dSave').onclick = async () => {
+  if (!downloads) {   // site autonome : téléchargement classique du navigateur
+    const a = document.createElement('a'); a.href = URL.createObjectURL(lastBlob); a.download = 'schema-electrique.png';
+    document.body.appendChild(a); a.click(); a.remove(); $('dmsg').textContent = 'Image téléchargée.'; return;
+  }
+  try { await downloads.save({filename: 'schema-electrique.png', data: lastBlob}); $('dmsg').textContent = 'Image enregistrée.'; }
+  catch (e) { $('dmsg').textContent = e && e.code === 'declined' ? 'Téléchargement annulé.' : 'Téléchargement indisponible ici : utilise « Copier l\'image ».'; }
+};
+const inClaude = !!(window.claude && window.claude.use);
+if (inClaude) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+
+/* ===== Démarrage ===== */
+let loaded = false;
+try { const o = JSON.parse(localStorage.getItem('seyes-circuits-v1') || 'null');
+  if (o && o.st) { st = o.st; W = o.W || 24; H = o.H || 15; loaded = true; } } catch (e) {}
+if (!loaded) {   // exemple de départ : un circuit en série
+  st = {comps: [{id: 1, type: 'gen', x: 6, y: 7, rot: 0, label: ''}, {id: 2, type: 'swo', x: 12, y: 3, rot: 0, label: 'K'}, {id: 3, type: 'lamp', x: 18, y: 7, rot: 90, label: 'L'}],
+        wires: [{id: 4, pts: [[4, 7], [4, 3], [10, 3]]}, {id: 5, pts: [[14, 3], [18, 3], [18, 5]]}, {id: 6, pts: [[18, 9], [18, 11], [8, 11]]}, {id: 7, pts: [[8, 7], [8, 11]]}]};
+  msg('Exemple de départ : un circuit en série. « Effacer tout » pour commencer le tien.');
+}
+uid = Math.max(0, ...st.comps.map(c => c.id), ...st.wires.map(w => w.id)) + 1;
+$('size').value = `${W}x${H}`; if (!$('size').value) $('size').value = '24x15';
+render();
+}
+</script>
+</body>
