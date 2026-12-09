@@ -100,7 +100,13 @@ h1 span{background:linear-gradient(100deg,#a99eff 5%,#7dcbdf 95%);color:transpar
 .hint{font-size:12.5px;color:var(--mut);margin:0}
 .hint b{color:var(--ink);font-weight:700}
 .sheet{background:#fff;border-radius:8px;box-shadow:0 0 0 1px rgba(164,176,220,.18),0 18px 40px -12px rgba(0,0,0,.6);overflow:auto;align-self:start}
-#svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+#svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.sheet{position:relative}
+.float{position:absolute;display:flex;gap:6px;padding:6px;border-radius:14px;background:#1b2140;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:5;transform:translateX(-50%)}
+.float button{display:inline-flex;align-items:center;gap:7px;min-height:50px;min-width:50px;padding:0 14px;border:0;border-radius:10px;background:#2a3260;color:#fff;font-size:15px;font-weight:600;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.float button:hover{background:#3a4380}
+.float button.ok{background:#7665e6}
+.float svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .status{font-size:13px;color:var(--mut);margin:8px 2px 0;min-height:20px}
 @media(max-width:760px){.app{grid-template-columns:1fr}.side{order:2}.pal{grid-template-columns:repeat(4,1fr)}}
 </style>
@@ -109,7 +115,7 @@ h1 span{background:linear-gradient(100deg,#a99eff 5%,#7dcbdf 95%);color:transpar
     <section class="box">
       <h2>Symboles</h2>
       <div class="pal" id="pal"></div>
-      <p class="hint" style="margin-top:8px">Clique sur un symbole, puis sur la feuille pour le poser.</p>
+      <p class="hint" style="margin-top:8px">Touche un symbole, puis la feuille pour le poser. Touche un symbole posé pour le pivoter, le supprimer ou le déplacer en le faisant glisser.</p>
     </section>
     <section class="box" id="props" hidden>
       <h2>Symbole sélectionné</h2>
@@ -127,11 +133,11 @@ h1 span{background:linear-gradient(100deg,#a99eff 5%,#7dcbdf 95%);color:transpar
     </section>
     <section class="box">
       <h2>Raccourcis</h2>
-      <p class="hint"><b>F</b> fil · <b>V</b> sélection · <b>R</b> pivoter · <b>Suppr</b> effacer · <b>Échap</b> terminer un fil · <b>Ctrl+Z</b> annuler</p>
+      <p class="hint"><b>F</b> fil · <b>V</b> sélection · <b>R</b> pivoter · <b>Suppr</b> effacer · <b>Échap</b> terminer un fil · au doigt : glisser pour tracer un fil · <b>Ctrl+Z</b> annuler</p>
     </section>
   </aside>
   <main>
-    <div class="sheet"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="sheet" id="sheet"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg><div class="float" id="float" hidden></div></div>
     <p class="status" id="status"></p>
   </main>
 </div>
@@ -163,7 +169,7 @@ dialog::backdrop{background:rgba(5,8,18,.7);backdrop-filter:blur(3px)}
 <script>
 {
 const S = 40;                       // 1 carreau = 40 unités à l'écran
-const INK = '#4a4a4a', SW = 0.115, DOT = 0.13;
+const INK = '#666666', SW = 0.115, DOT = 0.13;   // gris des tracés
 const GRID_MAJ = '#9a9a9a', GRID_MIN = '#bfe1ea';
 
 /* ===== Bibliothèque de symboles =====
@@ -179,7 +185,7 @@ const SYMBOLS = {
   mot:  {name:'Moteur', shapes:[['l',-2,0,-1,0],['l',1,0,2,0],['c',0,0,1]], glyphs:[['M',0,0]]},
   swo:  {name:'Interrupteur ouvert', shapes:[['l',-2,0,-1,0],['d',-1,0],['l',-1,0,.9,-1.05],['d',1,0],['l',1,0,2,0]]},
   swc:  {name:'Interrupteur fermé', shapes:[['l',-2,0,-1,0],['d',-1,0],['l',-1,0,1.15,-.2],['d',1,0],['l',1,0,2,0]]},
-  diode:{name:'Diode', shapes:[['l',-2,0,2,0],['p',[[-.6,-.75],[-.6,.75],[.62,0]]],['l',.62,-.75,.62,.75]]},
+  diode:{name:'Diode', shapes:[['l',-2,0,-.6,0],['l',.62,0,2,0],['p',[[-.6,-.75],[-.6,.75],[.62,0]]],['l',.62,-.75,.62,.75]]},
   res:  {name:'Résistance', shapes:[['l',-2,0,-1.05,0],['l',1.05,0,2,0],['r',-1.05,-.42,2.1,.84]]},
 };
 const BOX = {x0:-2, x1:2, y0:-1.3, y1:1.3};
@@ -188,7 +194,7 @@ const BOX = {x0:-2, x1:2, y0:-1.3, y1:1.3};
 let W = 24, H = 15;
 let st = {comps:[], wires:[]};
 let mode = 'select', placing = null, sel = null, drag = null, cur = null, hover = null, ghost = null;
-let past = [], future = [], uid = 1;
+let past = [], future = [], uid = 1, gest = null;
 const $ = id => document.getElementById(id);
 const svg = $('svg');
 
@@ -268,7 +274,7 @@ function render() {
   svg.setAttribute('viewBox', `0 0 ${W * S} ${H * S}`);
   let s = gridMarkup(0, 0, W, H, S) + circuitMarkup(S);
   // zones cliquables
-  for (const w of st.wires) s += `<polyline data-w="${w.id}" points="${w.pts.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="transparent" stroke-width="16" style="cursor:pointer"/>`;
+  for (const w of st.wires) s += `<polyline data-w="${w.id}" points="${w.pts.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="transparent" stroke-width="26" style="cursor:pointer"/>`;
   for (const c of st.comps) s += `<rect data-c="${c.id}" ${boxAttrs(c)} fill="transparent" style="cursor:move"/>`;
   // sélection
   if (sel && sel.c) { const c = st.comps.find(o => o.id === sel.c); if (c) s += `<rect ${boxAttrs(c, .25)} fill="none" stroke="#7665e6" stroke-width="2" stroke-dasharray="6 4" rx="6" pointer-events="none"/>`; }
@@ -276,6 +282,7 @@ function render() {
   // fil en cours
   if (cur) { const pts = hover ? [...cur, hover] : cur;
     s += `<polyline points="${pts.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="#7665e6" stroke-width="${SW * S}" stroke-linecap="square" opacity=".75" pointer-events="none"/>`; }
+  if (gest && gest.route) s += `<polyline points="${gest.route.map(p => p[0] * S + ',' + p[1] * S).join(' ')}" fill="none" stroke="#7665e6" stroke-width="${SW * S}" stroke-linecap="square" opacity=".75" pointer-events="none"/>`;
   if (mode === 'wire' && hover) s += `<circle cx="${hover[0] * S}" cy="${hover[1] * S}" r="5" fill="#7665e6" pointer-events="none"/>`;
   if (ghost) s += `<g opacity=".55" stroke="${INK}" stroke-width="${SW * S}" fill="none" pointer-events="none">${symMarkup(ghost)}</g>`;
   svg.innerHTML = s;
@@ -283,6 +290,7 @@ function render() {
   $('bRot').disabled = !(sel && sel.c) && !ghost; $('bDel').disabled = !sel;
   const c = sel && sel.c && st.comps.find(o => o.id === sel.c);
   $('props').hidden = !c; if (c && document.activeElement !== $('lab')) $('lab').value = c.label || '';
+  placeFloat();
 }
 function boxAttrs(c, pad = 0) {
   const vert = c.rot === 90 || c.rot === 270;
@@ -303,11 +311,11 @@ $('pal').addEventListener('click', e => {
 /* ===== Outils ===== */
 function setMode(m) {
   if (cur) finishWire();
-  mode = m; placing = null; ghost = null; hover = null;
+  mode = m; placing = null; ghost = null; hover = null; if (m === 'wire') sel = null;
   for (const o of document.querySelectorAll('.sym')) o.setAttribute('aria-pressed', 'false');
   $('tSel').setAttribute('aria-pressed', m === 'select'); $('tWire').setAttribute('aria-pressed', m === 'wire');
   svg.style.cursor = m === 'wire' ? 'crosshair' : 'default';
-  msg(m === 'wire' ? 'Clique sur les nœuds du quadrillage pour tracer le fil · double-clic ou Échap pour terminer' : '');
+  msg(m === 'wire' ? 'Glisse d\'un point à un autre pour tracer un fil (il fait l\'angle tout seul) · ou touche les points un par un puis « Terminer »' : '');
   render();
 }
 const msg = t => { $('status').textContent = t; };
@@ -338,41 +346,103 @@ function finishWire() {
   cur = null; render();
 }
 
-/* ===== Souris / doigt ===== */
+/* ===== Souris / doigt / stylet ===== */
 function pt(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [q.x / S, q.y / S]; }
 const clampN = (x, y) => [Math.max(0, Math.min(W, x)), Math.max(0, Math.min(H, y))];
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 function ortho(p) { if (!cur) return p; const l = cur[cur.length - 1]; return Math.abs(p[0] - l[0]) >= Math.abs(p[1] - l[1]) ? [p[0], l[1]] : [l[0], p[1]]; }
+function lRoute(a, b, dir) {          // fil en équerre de a vers b
+  if (a[0] === b[0] || a[1] === b[1]) return [a, b];
+  return [a, dir === 'v' ? [a[0], b[1]] : [b[0], a[1]], b];
+}
+const nodeOf = e => { const [fx, fy] = pt(e); return clampN(snap(fx), snap(fy)); };
 
+svg.addEventListener('contextmenu', e => e.preventDefault());
 svg.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
   const [fx, fy] = pt(e), node = clampN(snap(fx), snap(fy));
   if (ghost) { commit(); const c = {...ghost, id: uid++, x: node[0], y: node[1], label: ''}; st.comps.push(c); sel = {c: c.id};
     if (!e.shiftKey) setMode('select'); save(); render(); return; }
-  if (mode === 'wire') {
-    const p = ortho(node);
-    if (cur && p[0] === cur[cur.length - 1][0] && p[1] === cur[cur.length - 1][1]) { finishWire(); return; }
-    if (!cur) cur = [p]; else cur.push(p);
-    render(); return;
-  }
+  svg.setPointerCapture(e.pointerId);
+  if (mode === 'wire') { gest = {a: cur ? ortho(node) : node, b: null, dir: null, route: null}; hover = null; render(); return; }
   const t = e.target;
   if (t.dataset.c) { const c = st.comps.find(o => o.id === +t.dataset.c); sel = {c: c.id};
-    drag = {c, dx: c.x - fx, dy: c.y - fy, moved: false, before: JSON.stringify(st)}; svg.setPointerCapture(e.pointerId); }
+    drag = {c, dx: c.x - fx, dy: c.y - fy, moved: false, before: JSON.stringify(st)}; }
   else if (t.dataset.w) sel = {w: +t.dataset.w};
   else sel = null;
   render();
 });
 svg.addEventListener('pointermove', e => {
-  const [fx, fy] = pt(e);
-  if (ghost) { const n = clampN(snap(fx), snap(fy)); if (n[0] !== ghost.x || n[1] !== ghost.y) { ghost.x = n[0]; ghost.y = n[1]; render(); } return; }
-  if (mode === 'wire') { const n = ortho(clampN(snap(fx), snap(fy))); if (!hover || n[0] !== hover[0] || n[1] !== hover[1]) { hover = n; render(); } return; }
+  if (!e.isPrimary) return;
+  const [fx, fy] = pt(e), n = clampN(snap(fx), snap(fy));
+  if (ghost) { if (!same(n, [ghost.x, ghost.y])) { ghost.x = n[0]; ghost.y = n[1]; render(); } return; }
+  if (mode === 'wire') {
+    if (gest) {                       // glisser : aperçu du fil en équerre
+      if (cur) { const p = ortho(n); if (!same(p, gest.b)) { gest.b = p; hover = p; render(); } return; }
+      if (same(n, gest.b)) return;
+      if (!gest.dir && !same(n, gest.a)) gest.dir = Math.abs(fx - gest.a[0]) >= Math.abs(fy - gest.a[1]) ? 'h' : 'v';
+      gest.b = n; gest.route = same(n, gest.a) ? null : lRoute(gest.a, n, gest.dir); render(); return;
+    }
+    if (cur && e.pointerType === 'mouse') { const p = ortho(n); if (!same(p, hover)) { hover = p; render(); } }
+    return;
+  }
   if (drag) { const nx = snap(fx + drag.dx), ny = snap(fy + drag.dy);
     if (nx !== drag.c.x || ny !== drag.c.y) { drag.c.x = nx; drag.c.y = ny; drag.moved = true; render(); } }
 });
-svg.addEventListener('pointerup', () => {
+function endGesture(e, cancel) {
+  if (mode === 'wire' && gest) {
+    const g = gest; gest = null;
+    if (cancel) { render(); return; }
+    if (cur) {                                      // tracé point par point
+      const p = g.b || g.a;
+      if (same(p, cur[cur.length - 1])) finishWire(); else { cur.push(p); hover = null; render(); }
+      return;
+    }
+    if (g.route) { commit(); st.wires.push({id: uid++, pts: g.route}); save(); hover = null; render(); return; }
+    cur = [g.a]; hover = null;                      // simple touche : début d'un tracé point par point
+    msg('Touche les points suivants · touche « Terminer » (ou le dernier point) pour finir');
+    render(); return;
+  }
   if (drag && drag.moved) { past.push(drag.before); future = []; save(); }
-  drag = null;
+  drag = null; render();
+}
+svg.addEventListener('pointerup', e => { if (e.isPrimary) endGesture(e, false); });
+svg.addEventListener('pointercancel', e => { if (e.isPrimary) endGesture(e, true); });
+svg.addEventListener('dblclick', () => { if (mode === 'wire' && cur) finishWire(); });
+svg.addEventListener('pointerleave', e => { if (mode === 'wire' && e.pointerType === 'mouse' && !gest) { hover = null; render(); } });
+
+/* ===== Boutons posés sur la feuille (pratiques au doigt sur un TBI) ===== */
+const IC = {
+  rot: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-3-6.2M20 3v5h-5"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  ok:  '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
+  no:  '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+};
+function placeFloat() {
+  const f = $('float');
+  let html = '', ax, ay, below = false;
+  if (cur && !gest) { const l = cur[cur.length - 1]; ax = l[0]; ay = l[1] - .6;
+    html = `<button class="ok" data-a="fin">${IC.ok}Terminer le fil</button><button data-a="annuler" title="Annuler ce fil">${IC.no}</button>`; }
+  else if (!drag && !gest && sel && sel.c) { const c = st.comps.find(o => o.id === sel.c);
+    if (c) { const v = c.rot === 90 || c.rot === 270; ax = c.x; ay = c.y - (v ? 2.3 : 1.6);
+      html = `<button data-a="rot">${IC.rot}Pivoter</button><button data-a="del" title="Supprimer">${IC.del}</button>`; } }
+  else if (!gest && sel && sel.w) { const w = st.wires.find(o => o.id === sel.w);
+    if (w) { const p = w.pts[Math.floor((w.pts.length - 1) / 2)], q = w.pts[Math.floor((w.pts.length - 1) / 2) + 1] || p;
+      ax = (p[0] + q[0]) / 2; ay = (p[1] + q[1]) / 2 - .5; html = `<button data-a="del">${IC.del}Supprimer le fil</button>`; } }
+  if (!html) { f.hidden = true; return; }
+  f.innerHTML = html; f.hidden = false;
+  const sr = $('sheet').getBoundingClientRect(), vr = svg.getBoundingClientRect(), k = vr.width / (W * S);
+  let x = vr.left - sr.left + ax * S * k, y = vr.top - sr.top + ay * S * k - f.offsetHeight;
+  if (y < 4) { y = vr.top - sr.top + (ay + (sel && sel.c ? 3.4 : 1.2)) * S * k; below = true; }
+  x = Math.max(f.offsetWidth / 2 + 4, Math.min(sr.width - f.offsetWidth / 2 - 4, x));
+  f.style.left = x + 'px'; f.style.top = y + 'px';
+}
+$('float').addEventListener('pointerdown', e => e.stopPropagation());
+$('float').addEventListener('click', e => {
+  const a = e.target.closest('button'); if (!a) return;
+  ({rot: rotateSel, del: delSel, fin: finishWire, annuler: () => { cur = null; hover = null; render(); }})[a.dataset.a]();
 });
-svg.addEventListener('dblclick', () => { if (mode === 'wire') finishWire(); });
-svg.addEventListener('pointerleave', () => { if (mode === 'wire') { hover = null; render(); } });
+window.addEventListener('resize', placeFloat);
 
 document.addEventListener('keydown', e => {
   if (e.target.matches('input,select') || $('dlg').open) return;
